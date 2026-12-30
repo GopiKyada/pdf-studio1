@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { toolPages, readRoute, pathFor, openLink } from "../src/lib/routes.mjs";
-assert.equal(toolPages.length, 7);
-assert.equal(new Set(toolPages.map(t => t.path)).size, 7);
+assert.equal(toolPages.length, 12);
+assert.equal(new Set(toolPages.map(t => t.path)).size, 12);
 for (const tool of toolPages) {
   const path = pathFor(tool.mode);
   assert.equal(readRoute({ pathname: path, hash: "" }), tool.mode);
@@ -17,4 +17,4 @@ openLink({ button: 0, preventDefault() { prevented = true; } }, "merge", mode =>
 assert.equal(selected, "merge");
 assert.equal(prevented, true);
 openLink({ button: 0, ctrlKey: true, preventDefault() { throw new Error("Modifier click should not be intercepted"); } }, "scan", () => { throw new Error("Modifier click should be native"); });
-console.log("PASS: seven clean tool routes, legacy links, dashboard fallback, normal browser link behavior.");
+console.log("PASS: twelve clean tool routes, legacy links, dashboard fallback, normal browser link behavior.");

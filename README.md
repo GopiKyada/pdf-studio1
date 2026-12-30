@@ -7,7 +7,7 @@ No API key, backend, database or subscription is needed.
 ## Run on your Windows PC (VS Code)
 
 1. Install Node.js 22 LTS from https://nodejs.org/ if it is not installed.
-2. Extract the ZIP, then open the extracted **PDF-Studio-React** folder in VS Code.
+2. Extract the ZIP, then open the extracted project folder in VS Code.
 3. In Terminal > New Terminal, check that you are in the folder containing package.json.
 4. Run:
 
@@ -154,7 +154,7 @@ end-to-end retested in the React interface.
 
 ## Dashboard and individual pages
 
-The dashboard is the home page, with seven independent routes and a return
+The dashboard is the home page, with twelve independent routes and a return
 link on every tool page. The same routes work in Vite and Netlify:
 
 | Route | Tool |
@@ -167,6 +167,11 @@ link on every tool page. The same routes work in Vite and Netlify:
 | /word-to-pdf | Word to PDF |
 | /pdf-to-jpg | PDF to JPG |
 | /split-pdf | Split PDF |
+| /rotate-pdf | Rotate PDF |
+| /organize-pdf | Organize Pages |
+| /watermark-pdf | Watermark PDF |
+| /compress-pdf | Compress PDF |
+| /extract-text | Extract Text |
 
 Clean routes use browser history without reloading the editor. Older hash
 bookmarks still work. The Netlify configuration includes a rewrite to index.html
@@ -212,3 +217,26 @@ All seven cards were opened in the local browser preview; the editor sample edit
 survived dashboard navigation; a Word to PDF page reload succeeded. Physical
 mobile devices and all conversion workflows were not retested end to end.
 No GitHub push or Netlify deployment was performed on your behalf.
+
+
+## New tools in this expanded version
+
+- Rotate PDF: 90°, 180° or 270° for selected pages, preserving page content.
+- Organize Pages: specify the desired order, e.g. 3,1,5-7; omit unwanted pages.
+- Watermark: custom Latin-script text, size, opacity and angle.
+- Compress: rasterizes each page at selectable DPI and JPEG quality. It is
+  intended mainly for image-based PDFs; text selection, links, forms and editable
+  layers are lost. If the output is not smaller, no replacement is downloaded.
+- Extract Text: downloads selectable text from specified pages as UTF-8 TXT.
+  OCR is not included and complex reading orders may differ from the original.
+
+All five are accessible from the dashboard. Their logic is in
+src/lib/new-tools.mjs and their options are in src/components/ToolsDialog.jsx.
+The existing editor was not changed. For documents with digital signatures,
+creating a modified PDF may invalidate the signatures.
+
+Expanded-version verification: four automated test suites and production build
+passed; the local browser opened each of the five new tool pages from its
+dashboard card. Rotation, reordering, watermark and text extraction are covered
+by automated tests. Compression and physical mobile devices were not tested
+end-to-end. No GitHub or Netlify changes were made.

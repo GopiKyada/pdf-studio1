@@ -11,6 +11,7 @@ import {
   splitPdf,
   pdfToJpg,
 } from "../lib/extra-tools.mjs";
+import { rotatePdf, organizePdf, watermarkPdf, compressPdf, extractText } from "../lib/new-tools.mjs";
 import { docxToPdf } from "../lib/docx-to-pdf.mjs";
 import { makeZip } from "../lib/zip-utils.mjs";
 
@@ -18,7 +19,17 @@ const imageTypes =
   ".jpg,.jpeg,.png,.webp,.bmp,image/jpeg,image/png,image/webp,image/bmp";
 const pdfTypes = ".pdf,application/pdf";
 
+const pdfTool = (title, description, name) => ({
+  title, description, name, accept: pdfTypes, hint: "PDF file",
+  minimum: 1, multiple: false, kind: "pdf",
+});
+
 const tools = {
+  rotate: pdfTool("Rotate PDF", "Rotate all or selected pages without rasterizing.", "rotated.pdf"),
+  organize: pdfTool("Organize Pages", "Choose pages in the exact order you want to keep.", "organized.pdf"),
+  watermark: pdfTool("Watermark PDF", "Add a semi-transparent text watermark.", "watermarked.pdf"),
+  compress: pdfTool("Compress PDF", "Reduce file size by converting pages to JPEG images.", "compressed.pdf"),
+  extract: pdfTool("Extract Text", "Save selectable PDF text as a plain-text file.", "extracted-text.txt"),
   image: {
     title: "Image to PDF",
     description: "Convert one or more images into a PDF, one image per page.",
@@ -151,11 +162,15 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
     pageSize: mode === "scan" ? "a4" : "auto",
     margin: mode === "scan" ? "18" : "0",
     filter: "auto",
-    rotate: "0",
+    rotate: mode === "rotate" ? "90" : "0",
+    watermarkText: "CONFIDENTIAL",
+    watermarkSize: "48",
+    opacity: "0.2",
+    angle: "45",
     crop: "0",
     pages: "all",
-    dpi: "150",
-    quality: "0.95",
+    dpi: mode === "compress" ? "120" : "150",
+    quality: mode === "compress" ? "0.65" : "0.95",
     each: true,
   });
 
@@ -236,7 +251,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
     message("Starting…");
     try {
       const base = pdfFilename(
-        name.replace(/\.(zip|jpe?g)$/i, ""),
+        name.replace(/\.(zip|jpe?g|txt)$/i, ""),
         config.name.replace(/\.[^.]+$/, ""),
       ).replace(/\.pdf$/i, "");
       const lib = window.PDFLib;
@@ -247,6 +262,27 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
       };
       let bytes;
       switch (mode) {
+        case "rotate":
+          bytes = await rotatePdf(lib, files[0], options.pages, Number(options.rotate), progress);
+          break;
+        case "organize":
+          bytes = await organizePdf(lib, files[0], options.pages, progress);
+          break;
+        case "watermark":
+          bytes = await watermarkPdf(lib, files[0], options.pages, {
+            text: options.watermarkText, size: Number(options.watermarkSize),
+            opacity: Number(options.opacity), angle: Number(options.angle),
+          }, progress);
+          break;
+        case "compress":
+          bytes = await compressPdf(lib, files[0], Number(options.dpi), Number(options.quality), progress);
+          break;
+        case "extract": {
+          const text = await extractText(files[0], options.pages, progress);
+          download(text, base + ".txt", "text/plain;charset=utf-8");
+          message("Text extracted. Download started.", "success");
+          return;
+        }
         case "merge":
           bytes = await mergePdfFiles(lib, files, progress);
           break;
@@ -312,7 +348,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
       download(bytes, filename, "application/pdf");
       setResult({ bytes, name: filename });
       message(
-        "PDF created. Download started. You can also import the result into the editor.",
+        mode === "compress" ? "Compressed from " + fileSize(files[0].size) + " to " + fileSize(bytes.length) + ". Download started." : "PDF created. Download started. You can also import the result into the editor.",
         "success",
       );
     } catch (error) {
@@ -535,10 +571,10 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
             </p>
           </>
         )}
-        {["jpg", "split"].includes(mode) && (
+        {["jpg", "split", "rotate", "organize", "watermark", "extract"].includes(mode) && (
           <div>
             <label>
-              Pages
+              {mode === "organize" ? "Page order" : "Pages"}
               <input
                 type="text"
                 value={options.pages}
@@ -548,10 +584,37 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
               />
             </label>
             <p className="tool-hint">
-              Enter all, a single page or a comma-separated range.
+              {mode === "organize" ? "Example: 3,1,5-7 keeps those pages in that order and removes the rest. Repeated numbers are included once." : "Enter all, a single page or a comma-separated range."}
             </p>
           </div>
         )}
+        {mode === "rotate" && field("rotate", "Rotate pages", [
+          ["90", "90° clockwise"], ["180", "180°"], ["270", "90° counterclockwise"],
+        ])}
+        {mode === "watermark" && (
+          <>
+            <label>Watermark text
+              <input value={options.watermarkText} maxLength={120} disabled={busy}
+                onChange={e => update("watermarkText", e.target.value)} />
+            </label>
+            <div className="row-fields">
+              {field("watermarkSize", "Size", [["24", "24 pt"], ["48", "48 pt"], ["72", "72 pt"]])}
+              {field("opacity", "Opacity", [["0.1", "10%"], ["0.2", "20%"], ["0.4", "40%"], ["0.7", "70%"]])}
+              {field("angle", "Angle", [["0", "Horizontal"], ["45", "Diagonal"], ["-45", "Reverse diagonal"]])}
+            </div>
+            <p className="tool-hint">Original text stays intact. Watermark uses a built-in Latin-script font.</p>
+          </>
+        )}
+        {mode === "compress" && (
+          <>
+            <div className="row-fields">
+              {field("dpi", "Resolution", [["96", "96 DPI"], ["120", "120 DPI"], ["150", "150 DPI"], ["200", "200 DPI"]])}
+              {field("quality", "JPEG quality", [["0.45", "Smaller"], ["0.65", "Balanced"], ["0.85", "Higher quality"]])}
+            </div>
+            <p className="tool-hint">Best for scanned PDFs. Compression flattens pages to images, so text selection, links, forms and editable layers are lost. Already optimized PDFs may not become smaller.</p>
+          </>
+        )}
+        {mode === "extract" && <p className="tool-hint">Extracts existing selectable text. Images and scanned pages require OCR; complex layouts may have imperfect reading order.</p>}
         {mode === "jpg" && (
           <div className="row-fields">
             {field("dpi", "Resolution", [
@@ -623,7 +686,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
               ? "Merge & download"
               : mode === "split"
                 ? "Split & download"
-                : "Convert & download"}
+                : ({ rotate: "Rotate", organize: "Organize", watermark: "Watermark", compress: "Compress", extract: "Extract text" }[mode] || "Convert") + " & download"}
         </button>
       </div>
     </section>

@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tests/pdf-tools.test.mjs && node tests/extra-tools.test.mjs && node tests/routes.test.mjs"
+    "test": "node tests/pdf-tools.test.mjs && node tests/extra-tools.test.mjs && node tests/routes.test.mjs && node tests/new-tools.test.mjs"
   },
   "dependencies": {
     "react": "18.3.1",

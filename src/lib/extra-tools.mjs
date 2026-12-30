@@ -43,7 +43,7 @@ export async function splitPdf(lib, file, range, each, progress = () => {}) {
   }
   return result;
 }
-function pdfOptions(bytes) {
+export function pdfOptions(bytes) {
   return {
     data: new Uint8Array(bytes),
     cMapUrl: vendorURL + "cmaps/",
