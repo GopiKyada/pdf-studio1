@@ -138,8 +138,10 @@ font encodings cannot be directly edited. Edited pages are flattened into
 high-resolution images on export; unedited pages retain original PDF content.
 Longer replacement text does not automatically reflow surrounding text.
 
-Smart Scan produces image-based PDFs and does not include OCR or automatic
-perspective correction. Mobile camera availability is device-dependent.
+Smart Scan produces image-based PDFs and does not include OCR. Its automatic
+crop is designed for light documents on contrasting backgrounds; review the
+selected corners or adjust them manually. Mobile camera availability is
+device-dependent.
 DOCX conversion supports common formatting, text, tables and inline pictures,
 but is not an exact Microsoft Word layout engine and outputs raster pages.
 It is a converter, not a full Word document editor.
@@ -240,3 +242,36 @@ passed; the local browser opened each of the five new tool pages from its
 dashboard card. Rotation, reordering, watermark and text extraction are covered
 by automated tests. Compression and physical mobile devices were not tested
 end-to-end. No GitHub or Netlify changes were made.
+
+
+## Smart Scan — automatic document crop
+
+1. Open Smart Scan and import one or more images, or use the camera.
+2. Automatically crop unadjusted photos is enabled by default. Choose each
+   image from Image to crop. The bright-paper edge detector attempts to find
+   the document's four corners; if it cannot confidently identify a document,
+   the full image is retained.
+3. Move the four purple handles to adjust the crop (mouse, touch, or keyboard
+   arrows). Use Auto detect to restore the detected corners, or Reset to full
+   image to keep the entire photo. Each image has its own crop, preserved when
+   reordering photos.
+4. Preview selected scan to inspect the perspective-corrected result. For a
+   tightly cropped PDF, select Match image size and Page margin: None.
+5. Select your scan filter or rotate the cropped result and Convert & download.
+
+Original images are not changed. All processing happens locally. The edge
+detector is heuristic, not AI/OCR; dark documents, similar-color backgrounds,
+shadows and occluded edges may need manual adjustment. Large perspective crops
+are resampled to a maximum 4096-pixel long edge and approximately 12 megapixels
+for browser memory. Perspective correction assumes a flat document.
+
+Files changed: src/components/ScanCropEditor.jsx (new), ToolsDialog.jsx,
+src/lib/scan-crop.mjs (new), extra-tools.mjs, routes.mjs,
+src/styles/dashboard.css, tests/scan-crop.test.mjs (new), package.json and README.md.
+The prior twelve tools and Netlify routing remain unchanged.
+
+Verification: all five automated suites and Vite production build passed.
+In the browser, a synthetic angled document image was imported, its edges
+were detected, a corner was moved using the keyboard, the corrected preview
+appeared, and the PDF download succeeded. Physical mobile camera and touch
+hardware have not been tested. No GitHub or Netlify deployment performed.

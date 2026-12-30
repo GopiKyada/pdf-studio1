@@ -142,3 +142,24 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard-card { transition: none; }
 }
+
+/* Smart Scan crop workspace */
+.scan-crop-editor { border:1px solid #dfe4ef; border-radius:14px; padding:16px; background:#f7f8fc; }
+.crop-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.crop-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+.crop-buttons .btn { min-height:40px; }
+.crop-stage { position:relative; width:fit-content; max-width:100%; margin:24px auto; line-height:0; user-select:none; }
+.crop-stage img { display:block; max-width:100%; max-height:480px; width:auto; height:auto; border-radius:4px; }
+.crop-dark,.crop-selected { position:absolute; inset:0; pointer-events:none; }
+.crop-dark { background:#0b122a99; }
+.crop-selected { background-size:100% 100%; background-repeat:no-repeat; }
+.crop-handle { position:absolute; z-index:2; transform:translate(-50%,-50%); width:32px;height:32px; min-width:32px; min-height:32px; border:3px solid white; border-radius:50%; background:#6556e6; box-shadow:0 0 0 2px #352ab7,0 3px 9px #0005; cursor:grab; touch-action:none; padding:0; }
+.crop-handle:active { cursor:grabbing; }
+.crop-handle:focus-visible { outline:3px solid #f5a623;outline-offset:3px; }
+@media(max-width:720px) {
+  .scan-crop-editor { padding:12px; }
+  .crop-buttons { width:100%; }
+  .crop-buttons .btn { flex:1; }
+  .crop-handle { width:36px;height:36px; }
+  .crop-stage { max-width:calc(100% - 24px); }
+}

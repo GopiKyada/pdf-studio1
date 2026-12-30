@@ -1,3 +1,4 @@
+import { detectOnBitmap, cropBitmap, fullCorners } from "./scan-crop.mjs";
 import { pdfjs, vendorURL } from "./pdfjs-engine.mjs";
 import { imagesToPdf, decodeImage } from "./pdf-tools.mjs";
 export function parsePages(value, count) {
@@ -163,17 +164,20 @@ export function enhancePixels(data, mode) {
 }
 export async function scanImage(
   file,
-  { filter = "auto", rotate = 0, crop = 0 } = {},
+  { filter = "auto", rotate = 0, crop = 0, autoCrop = false, corners = null } = {},
 ) {
   const decoded = await decodeImage(file),
     bitmap = await createImageBitmap(
       new Blob([decoded.bytes], { type: "image/png" }),
     );
   try {
-    const x = Math.floor((bitmap.width * crop) / 100),
-      y = Math.floor((bitmap.height * crop) / 100),
-      w = bitmap.width - 2 * x,
-      h = bitmap.height - 2 * y;
+    const selected = corners || (autoCrop ? detectOnBitmap(bitmap) : null) || fullCorners();
+    const isFull = selected.every((p,i) => p.every((v,j) => v === fullCorners()[i][j]));
+    const source = isFull ? bitmap : cropBitmap(bitmap, selected);
+    const x = Math.floor((source.width * crop) / 100),
+      y = Math.floor((source.height * crop) / 100),
+      w = source.width - 2 * x,
+      h = source.height - 2 * y;
     const canvas = document.createElement("canvas");
     canvas.width = rotate % 180 ? h : w;
     canvas.height = rotate % 180 ? w : h;
@@ -182,7 +186,8 @@ export async function scanImage(
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.rotate((rotate * Math.PI) / 180);
-    ctx.drawImage(bitmap, x, y, w, h, -w / 2, -h / 2, w, h);
+    ctx.drawImage(source, x, y, w, h, -w / 2, -h / 2, w, h);
+    if (source !== bitmap) source.width = source.height = 1;
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
     enhancePixels(pixels.data, filter);
     ctx.putImageData(pixels, 0, 0);
@@ -202,7 +207,7 @@ export function scansToPdf(lib, files, options, scanOptions, progress) {
     lib,
     files,
     options,
-    (f) => scanImage(f, scanOptions),
+    (f) => scanImage(f, { ...scanOptions, corners: scanOptions.cornersForFile?.(f) ?? null }),
     progress,
   );
 }

@@ -1,3 +1,4 @@
+import ScanCropEditor from "./ScanCropEditor.jsx";
 import { useEffect, useRef, useState } from "react";
 import {
   mergePdfFiles,
@@ -152,6 +153,9 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
   const camera = useRef(null);
   const previewRef = useRef(null);
   const [files, setFiles] = useState([]);
+  const [scanSelection, setScanSelection] = useState(null);
+  const [scanCrops, setScanCrops] = useState(new Map());
+  const selectedScan = files.includes(scanSelection) ? scanSelection : files[0];
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState({ text: "", kind: "" });
@@ -168,6 +172,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
     opacity: "0.2",
     angle: "45",
     crop: "0",
+    autoCrop: true,
     pages: "all",
     dpi: mode === "compress" ? "120" : "150",
     quality: mode === "compress" ? "0.65" : "0.95",
@@ -224,12 +229,14 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
     filter: options.filter,
     rotate: Number(options.rotate),
     crop: Number(options.crop),
+    autoCrop: options.autoCrop,
+    cornersForFile: file => scanCrops.get(file),
   });
   async function scanPreview() {
     setBusy(true);
     message("Preparing scan preview…");
     try {
-      const data = await scanImage(files[0], scanOptions());
+      const data = await scanImage(selectedScan, { ...scanOptions(), corners: scanCrops.get(selectedScan) });
       clearPreview();
       const url = URL.createObjectURL(
         new Blob([data.bytes], { type: "image/png" }),
@@ -467,6 +474,8 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
             disabled={busy || !files.length}
             onClick={() => {
               setFiles([]);
+              setScanCrops(new Map());
+              setScanSelection(null);
               invalidate();
             }}
           >
@@ -507,6 +516,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
                 disabled={busy}
                 onClick={() => {
                   setFiles((old) => old.filter((_, i) => i !== index));
+                  setScanCrops(old => { const next = new Map(old); next.delete(file); return next; });
                   invalidate();
                 }}
               >
@@ -532,6 +542,24 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
         )}
         {mode === "scan" && (
           <>
+            <label className="check">
+              <input type="checkbox" checked={options.autoCrop} disabled={busy}
+                onChange={e=>update("autoCrop", e.target.checked)} /> Automatically crop unadjusted photos
+            </label>
+            {selectedScan && <>
+              <label>Image to crop
+                <select value={files.indexOf(selectedScan)} disabled={busy} onChange={e=>{
+                  setScanSelection(files[Number(e.target.value)]); invalidate();
+                }}>
+                  {files.map((f,i)=><option key={i} value={i}>{i+1}. {f.name}</option>)}
+                </select>
+              </label>
+              <ScanCropEditor key={files.indexOf(selectedScan)+":"+selectedScan.name} file={selectedScan}
+                corners={scanCrops.get(selectedScan)} autoCrop={options.autoCrop} disabled={busy}
+                onChange={points=>{
+                  setScanCrops(old=>new Map(old).set(selectedScan,points));invalidate();
+                }} />
+            </>}
             <div className="row-fields">
               {field("filter", "Scan filter", [
                 ["auto", "Auto enhance"],
@@ -545,7 +573,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
                 ["180", "180°"],
                 ["270", "90° left"],
               ])}
-              {field("crop", "Trim edges", [
+              {field("crop", "Extra edge trim", [
                 ["0", "None"],
                 ["2", "2%"],
                 ["5", "5%"],
@@ -557,17 +585,17 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
               disabled={busy || !files.length}
               onClick={scanPreview}
             >
-              Preview first scan
+              Preview selected scan
             </button>
             {preview && (
               <img
                 className="scan-preview"
-                alt="Enhanced first scan"
+                alt="Enhanced selected scan"
                 src={preview}
               />
             )}
             <p className="tool-hint">
-              Filters and rotation apply to all photos. OCR is not included.
+              Each photo has its own crop. Filters, extra trim and rotation apply to all photos. Review crop corners before exporting. OCR is not included.
             </p>
           </>
         )}
