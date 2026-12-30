@@ -151,3 +151,64 @@ processing test suites passed. The production browser preview displayed the
 sample PDF, applied a text correction, undid it, and opened/closed the React
 Smart Scan dialog. Physical mobile camera and every conversion path were not
 end-to-end retested in the React interface.
+
+## Dashboard and individual pages
+
+The dashboard is the home page, with seven independent routes and a return
+link on every tool page. The same routes work in Vite and Netlify:
+
+| Route | Tool |
+|---|---|
+| / | All tools dashboard |
+| /edit-pdf | Edit PDF |
+| /image-to-pdf | Image to PDF |
+| /merge-pdf | Merge PDFs |
+| /smart-scan | Smart Scan |
+| /word-to-pdf | Word to PDF |
+| /pdf-to-jpg | PDF to JPG |
+| /split-pdf | Split PDF |
+
+Clean routes use browser history without reloading the editor. Older hash
+bookmarks still work. The Netlify configuration includes a rewrite to index.html
+so direct URLs and refreshes work after deployment. The mobile replacement
+editor remains at the top with Apply and Cancel side by side. In-app navigation
+retains editor state; refreshing the browser clears unsaved edits.
+
+## Install this complete ZIP
+
+This archive is flat: package.json is directly in the extracted folder.
+In VS Code, open this folder, not an outer parent. Run npm install and npm run dev.
+No extra routing dependency is needed.
+
+## Safely update the existing GitHub repository
+
+If your push was rejected because of remote changes, use a fresh clone instead
+of initializing a new disconnected repository.
+
+1. In PowerShell, run:
+   cd "$HOME\Downloads"
+   git clone https://github.com/GopiKyada/pdf-studio.git pdf-studio-live
+   cd pdf-studio-live
+2. Extract this ZIP in a separate directory. Copy all of its contents into
+   the cloned repository root. Back up or merge your own custom edits.
+   Keep the clone's hidden .git folder. Do not copy an outer container folder.
+3. In VS Code open the cloned folder. Confirm package.json is at its root.
+4. Run npm install, npm test, npm run build, and npm run dev for local testing.
+5. Stop the dev server with Ctrl+C. Then run:
+   git status
+   git add .
+   git commit -m "Update PDF Studio dashboard and dedicated tool pages"
+   git push origin main
+6. In Netlify make sure Base directory is blank, Build command is npm run build,
+   and Publish directory is dist. The repository is already connected, so you do
+   not need to create a new Netlify site.
+
+If the old GitHub repository has a nested PDF-Studio-React folder, the updated
+root project is now authoritative. Keep the old folder until you have verified
+any unique files; do not delete it blindly. Netlify must build from the root.
+
+Verification: npm ci, npm test (including route tests), and npm run build passed.
+All seven cards were opened in the local browser preview; the editor sample edit
+survived dashboard navigation; a Word to PDF page reload succeeded. Physical
+mobile devices and all conversion workflows were not retested end to end.
+No GitHub push or Netlify deployment was performed on your behalf.

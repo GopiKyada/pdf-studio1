@@ -10,7 +10,7 @@ import {
 } from "./appearance.mjs";
 // The canvas/editor engine owns only the fixed editor DOM. React owns the
 // surrounding components and tool dialogs. Mount once after their creation.
-export function mountEditor(root) {
+export function mountEditor(root, initialFile = null) {
   const listeners = new AbortController();
   const on = (target, name, handler) =>
     target.addEventListener(name, handler, { signal: listeners.signal });
@@ -386,7 +386,6 @@ export function mountEditor(root) {
         $("bold").checked = !!existing.bold;
       }
       $("remove").hidden = !edit || edit.reverted;
-      
     }
     draw();
   }
@@ -713,21 +712,21 @@ export function mountEditor(root) {
     await openPDF(new Uint8Array(await file.arrayBuffer()), file.name);
   }
   let dragDepth = 0;
-  on(document, "dragenter", (e) => {
+  on(root, "dragenter", (e) => {
     if (e.dataTransfer?.types.includes("Files")) {
       e.preventDefault();
       dragDepth++;
       $("dropHint").hidden = false;
     }
   });
-  on(document, "dragover", (e) => e.preventDefault());
-  on(document, "dragleave", () => {
+  on(root, "dragover", (e) => e.preventDefault());
+  on(root, "dragleave", () => {
     if (--dragDepth <= 0) {
       dragDepth = 0;
       $("dropHint").hidden = true;
     }
   });
-  on(document, "drop", (e) => {
+  on(root, "drop", (e) => {
     e.preventDefault();
     dragDepth = 0;
     $("dropHint").hidden = true;
@@ -851,7 +850,7 @@ export function mountEditor(root) {
     line("1", 532, 68, 10, normal, muted);
     await openPDF(new Uint8Array(await d.save()), "Sample document.pdf", true);
   }
-  sample().catch((err) => {
+  (initialFile ? readFile(initialFile) : sample()).catch((err) => {
     if (!listeners.signal.aborted) {
       console.error(err);
       notice("Open a PDF to get started.");

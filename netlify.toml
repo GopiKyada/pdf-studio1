@@ -3,3 +3,9 @@
   publish = "dist"
 [build.environment]
   NODE_VERSION = "22"
+
+# Serve the React application for direct tool URLs and browser refreshes.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -135,9 +135,8 @@ function SelectField({ label, value, onChange, options, disabled }) {
   );
 }
 
-export default function ToolsDialog({ mode, onClose }) {
+export default function ToolsDialog({ mode, onClose, onImport }) {
   const config = tools[mode];
-  const dialog = useRef(null);
   const input = useRef(null);
   const camera = useRef(null);
   const previewRef = useRef(null);
@@ -161,13 +160,8 @@ export default function ToolsDialog({ mode, onClose }) {
   });
 
   useEffect(() => {
-    const el = dialog.current;
-    const opener = document.activeElement;
-    el.showModal();
     return () => {
-      if (el.open) el.close();
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-      opener?.focus();
     };
   }, []);
 
@@ -333,8 +327,7 @@ export default function ToolsDialog({ mode, onClose }) {
     const file = new File([result.bytes], result.name, {
       type: "application/pdf",
     });
-    onClose();
-    window.dispatchEvent(new CustomEvent("pdfstudio:import", { detail: file }));
+    onImport(file);
   }
 
   const field = (key, label, choices) => (
@@ -351,14 +344,9 @@ export default function ToolsDialog({ mode, onClose }) {
     e.stopPropagation();
   }
   return (
-    <dialog
-      ref={dialog}
-      className="pdf-tools-dialog"
+    <section
+      className="pdf-tools-dialog pdf-tools-page"
       aria-labelledby="pdfToolsTitle"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) onClose();
-      }}
       onDragEnter={(e) => {
         stopDrag(e);
         if (!busy) setDragging(true);
@@ -382,7 +370,7 @@ export default function ToolsDialog({ mode, onClose }) {
         <button
           className="square"
           type="button"
-          aria-label="Close tool"
+          aria-label="Back to dashboard"
           disabled={busy}
           onClick={onClose}
         >
@@ -638,6 +626,6 @@ export default function ToolsDialog({ mode, onClose }) {
                 : "Convert & download"}
         </button>
       </div>
-    </dialog>
+    </section>
   );
 }
