@@ -4,5 +4,6 @@ import App from "./App.jsx";
 import "./styles/style.css";
 import "./styles/theme.css";
 import "./styles/dashboard.css";
+import "./styles/premium.css";
 
 createRoot(document.getElementById("root")).render(<App />);

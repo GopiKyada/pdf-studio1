@@ -9,7 +9,7 @@ export default function Dashboard({ onOpen }) {
       </div>
       <section className="dashboard-grid" aria-label="Document tools">
         {toolPages.map(tool => (
-          <a key={tool.mode} href={pathFor(tool.mode)} onClick={e => openLink(e, tool.mode, onOpen)} className="dashboard-card">
+          <a key={tool.mode} href={pathFor(tool.mode)} onClick={e => openLink(e, tool.mode, onOpen)} className="dashboard-card" data-mode={tool.mode}>
             <span className="dashboard-icon" style={{ color: tool.color, background: tool.tint }} aria-hidden="true">{tool.icon}</span>
             <h2>{tool.title}</h2>
             <p>{tool.description}</p>
