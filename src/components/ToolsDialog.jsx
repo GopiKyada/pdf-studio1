@@ -1,5 +1,7 @@
 import ScanCropEditor from "./ScanCropEditor.jsx";
-import { useEffect, useRef, useState } from "react";
+import { openScanBitmap, SCAN_DEFAULTS, SCAN_FILTERS } from "../lib/scan-image.mjs";
+import { detectOnBitmapDetailed, fullCorners } from "../lib/scan-crop.mjs";
+import { useRef, useState } from "react";
 import {
   mergePdfFiles,
   imagesToPdf,
@@ -54,7 +56,7 @@ const tools = {
   },
   scan: {
     title: "Smart Scan",
-    description: "Capture or upload photos, enhance them and export a PDF.",
+    description: "Turn document photos into straight, clean PDF pages with a full crop editor.",
     accept: imageTypes,
     hint: "JPG, PNG, WebP or BMP",
     name: "scanned-document.pdf",
@@ -151,20 +153,21 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
   const config = tools[mode];
   const input = useRef(null);
   const camera = useRef(null);
-  const previewRef = useRef(null);
   const [files, setFiles] = useState([]);
   const [scanSelection, setScanSelection] = useState(null);
   const [scanCrops, setScanCrops] = useState(new Map());
+  const [scanDetections, setScanDetections] = useState(new Map());
+  const [scanSettings, setScanSettings] = useState(new Map());
   const selectedScan = files.includes(scanSelection) ? scanSelection : files[0];
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState({ text: "", kind: "" });
   const [result, setResult] = useState(null);
-  const [preview, setPreview] = useState(null);
   const [name, setName] = useState(config.name);
+  const selectedSettings = scanSettings.get(selectedScan) || SCAN_DEFAULTS;
   const [options, setOptions] = useState({
     pageSize: mode === "scan" ? "a4" : "auto",
-    margin: mode === "scan" ? "18" : "0",
+    margin: "0",
     filter: "auto",
     rotate: mode === "rotate" ? "90" : "0",
     watermarkText: "CONFIDENTIAL",
@@ -173,29 +176,20 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
     angle: "45",
     crop: "0",
     autoCrop: true,
+    scanResolution: "4096",
+    scanFormat: "png",
+    scanQuality: "0.92",
     pages: "all",
     dpi: mode === "compress" ? "120" : "150",
     quality: mode === "compress" ? "0.65" : "0.95",
     each: true,
   });
 
-  useEffect(() => {
-    return () => {
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    };
-  }, []);
-
   function message(text = "", kind = "") {
     setStatus({ text, kind });
   }
-  function clearPreview() {
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    previewRef.current = null;
-    setPreview(null);
-  }
   function invalidate() {
     setResult(null);
-    clearPreview();
     message();
   }
   function update(key, value) {
@@ -226,31 +220,56 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
     invalidate();
   }
   const scanOptions = () => ({
-    filter: options.filter,
-    rotate: Number(options.rotate),
-    crop: Number(options.crop),
     autoCrop: options.autoCrop,
-    cornersForFile: file => scanCrops.get(file),
+    maxDimension: Number(options.scanResolution),
+    format: options.scanFormat,
+    quality: Number(options.scanQuality),
+    cornersForFile: file => scanCrops.get(file) || (options.autoCrop && scanDetections.has(file)
+      ? scanDetections.get(file)?.corners || fullCorners() : null),
+    settingsForFile: file => scanSettings.get(file) || SCAN_DEFAULTS,
   });
-  async function scanPreview() {
-    setBusy(true);
-    message("Preparing scan preview…");
-    try {
-      const data = await scanImage(selectedScan, { ...scanOptions(), corners: scanCrops.get(selectedScan) });
-      clearPreview();
-      const url = URL.createObjectURL(
-        new Blob([data.bytes], { type: "image/png" }),
-      );
-      previewRef.current = url;
-      setPreview(url);
-      message("Preview ready.", "success");
-    } catch (error) {
-      message(error.message, "error");
-    } finally {
-      setBusy(false);
-    }
+  function changeScan(key,value) {
+    if(!selectedScan)return;
+    setScanSettings(old=>new Map(old).set(selectedScan,{...(old.get(selectedScan)||SCAN_DEFAULTS),[key]:value}));
+    invalidate();
   }
-
+  function applyScanSettings() {
+    setScanSettings(new Map(files.map(file=>[file,{...selectedSettings}])));
+    invalidate();message("Enhancements applied to all photos. Crop boundaries remain independent.","success");
+  }
+  async function detectBatch() {
+    if(busy||!files.length)return;
+    setBusy(true);invalidate();
+    const pending=files.filter(f=>!scanCrops.has(f));
+    const next=new Map(scanDetections);
+    let detected=0,failed=0;
+    try{
+      for(let i=0;i<pending.length;i++){
+        const file=pending[i];message("Detecting edges "+(i+1)+" of "+pending.length+"…");
+        let bitmap;
+        try{
+          bitmap=await openScanBitmap(file);
+          const result=detectOnBitmapDetailed(bitmap);next.set(file,result);
+          if(result)detected++;
+        }catch{failed++;}
+        finally{bitmap?.close?.();}
+      }
+      setScanDetections(next);setOptions(old=>({...old,autoCrop:true}));
+      message(detected+" boundaries detected. "+(pending.length-detected-failed)+" need manual review. "+(files.length-pending.length)+" custom crops preserved."+(failed?" "+failed+" photos could not be opened.":""),failed?"error":"success");
+    }finally{setBusy(false);}
+  }
+  async function downloadScan() {
+    if(!selectedScan||busy)return;
+    setBusy(true);message("Preparing selected scan…");
+    try{
+      const config=scanOptions();
+      const data=await scanImage(selectedScan,{...config,...selectedSettings,corners:config.cornersForFile(selectedScan)});
+      const basename=selectedScan.name.replace(/\.[^.]+$/,"");
+      download(data.bytes,basename+"-scan."+(data.format==="jpeg"?"jpg":"png"),data.type);
+      message("Corrected image downloaded.", "success");
+    }catch(error){message(error.message,"error");}
+    finally{setBusy(false);}
+  }
   async function convert() {
     if (busy || files.length < config.minimum) return;
     setBusy(true);
@@ -475,6 +494,8 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
             onClick={() => {
               setFiles([]);
               setScanCrops(new Map());
+              setScanDetections(new Map());
+              setScanSettings(new Map());
               setScanSelection(null);
               invalidate();
             }}
@@ -484,12 +505,14 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
         </div>
         <ul className="pdf-tools-list" aria-label="Files in output order">
           {files.map((file, index) => (
-            <li className="pdf-tools-file" key={index + "-" + file.name}>
+            <li className={"pdf-tools-file"+(mode==="scan"&&file===selectedScan?" scan-selected-file":"")} key={index + "-" + file.name}>
               <span className="pdf-tools-order">{index + 1}</span>
-              <div className="pdf-tools-filename">
+              {mode==="scan" ? <button type="button" className="scan-file-select" aria-pressed={file===selectedScan} disabled={busy} onClick={()=>{setScanSelection(file);invalidate();}}>
+                <span>{file.name}</span><small>{fileSize(file.size)} · {scanCrops.has(file)?"Adjusted":scanDetections.has(file)?scanDetections.get(file)?"Detected":"Review crop":"Not reviewed"}</small>
+              </button> : <div className="pdf-tools-filename">
                 {file.name}
                 <small>{fileSize(file.size)}</small>
-              </div>
+              </div>}
               {config.multiple && (
                 <>
                   <button
@@ -516,7 +539,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
                 disabled={busy}
                 onClick={() => {
                   setFiles((old) => old.filter((_, i) => i !== index));
-                  setScanCrops(old => { const next = new Map(old); next.delete(file); return next; });
+                  for(const setter of [setScanCrops,setScanDetections,setScanSettings])setter(old=>{const next=new Map(old);next.delete(file);return next;});
                   invalidate();
                 }}
               >
@@ -525,7 +548,7 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
             </li>
           ))}
         </ul>
-        {["image", "scan"].includes(mode) && (
+        {mode === "image" && (
           <div className="row-fields">
             {field("pageSize", "Page size", [
               ["auto", "Match image size"],
@@ -542,61 +565,65 @@ export default function ToolsDialog({ mode, onClose, onImport }) {
         )}
         {mode === "scan" && (
           <>
-            <label className="check">
-              <input type="checkbox" checked={options.autoCrop} disabled={busy}
-                onChange={e=>update("autoCrop", e.target.checked)} /> Automatically crop unadjusted photos
-            </label>
-            {selectedScan && <>
-              <label>Image to crop
-                <select value={files.indexOf(selectedScan)} disabled={busy} onChange={e=>{
-                  setScanSelection(files[Number(e.target.value)]); invalidate();
-                }}>
-                  {files.map((f,i)=><option key={i} value={i}>{i+1}. {f.name}</option>)}
-                </select>
-              </label>
-              <ScanCropEditor key={files.indexOf(selectedScan)+":"+selectedScan.name} file={selectedScan}
-                corners={scanCrops.get(selectedScan)} autoCrop={options.autoCrop} disabled={busy}
-                onChange={points=>{
-                  setScanCrops(old=>new Map(old).set(selectedScan,points));invalidate();
-                }} />
-            </>}
-            <div className="row-fields">
-              {field("filter", "Scan filter", [
-                ["auto", "Auto enhance"],
-                ["color", "Original color"],
-                ["gray", "Grayscale"],
-                ["bw", "Black and white"],
-              ])}
-              {field("rotate", "Rotate", [
-                ["0", "No rotation"],
-                ["90", "90° right"],
-                ["180", "180°"],
-                ["270", "90° left"],
-              ])}
-              {field("crop", "Extra edge trim", [
-                ["0", "None"],
-                ["2", "2%"],
-                ["5", "5%"],
-                ["10", "10%"],
-              ])}
+            <div className="scan-batch-controls">
+              <label className="check"><input type="checkbox" checked={options.autoCrop} disabled={busy}
+                onChange={e=>update("autoCrop", e.target.checked)} /> Auto-crop unadjusted photos</label>
+              <button type="button" className="btn secondary" disabled={busy||!files.length} onClick={detectBatch}>Detect all unadjusted pages</button>
             </div>
-            <button
-              className="btn secondary scan-preview-btn"
-              disabled={busy || !files.length}
-              onClick={scanPreview}
-            >
-              Preview selected scan
-            </button>
-            {preview && (
-              <img
-                className="scan-preview"
-                alt="Enhanced selected scan"
-                src={preview}
-              />
-            )}
-            <p className="tool-hint">
-              Each photo has its own crop. Filters, extra trim and rotation apply to all photos. Review crop corners before exporting. OCR is not included.
-            </p>
+            {selectedScan && <>
+              <div className="scan-page-navigation">
+                <button type="button" className="btn secondary" disabled={busy||files.indexOf(selectedScan)===0} onClick={()=>{setScanSelection(files[files.indexOf(selectedScan)-1]);invalidate();}}>← Previous</button>
+                <label>Page {files.indexOf(selectedScan)+1} of {files.length}
+                  <select aria-label="Image to crop" value={files.indexOf(selectedScan)} disabled={busy} onChange={e=>{setScanSelection(files[Number(e.target.value)]);invalidate();}}>
+                    {files.map((f,i)=><option key={i} value={i}>{i+1}. {f.name}</option>)}
+                  </select>
+                </label>
+                <button type="button" className="btn secondary" disabled={busy||files.indexOf(selectedScan)===files.length-1} onClick={()=>{setScanSelection(files[files.indexOf(selectedScan)+1]);invalidate();}}>Next →</button>
+              </div>
+              <ScanCropEditor key={files.indexOf(selectedScan)+":"+selectedScan.name} file={selectedScan}
+                corners={scanCrops.get(selectedScan)} autoCrop={options.autoCrop} disabled={busy} settings={selectedSettings}
+                onDetection={detected=>setScanDetections(old=>new Map(old).set(selectedScan,detected))}
+                onChange={points=>{setScanCrops(old=>new Map(old).set(selectedScan,points));invalidate();}} />
+              <section className="scan-control-card" aria-label="Page enhancements">
+                <div className="crop-heading"><strong>Page enhancements</strong><span>Page {files.indexOf(selectedScan)+1}</span></div>
+                <div className="scan-filter-grid">
+                  {SCAN_FILTERS.map(([value,label])=><button key={value} type="button" className={"scan-filter-choice"+(selectedSettings.filter===value?" active":"")} aria-pressed={selectedSettings.filter===value}
+                    disabled={busy} onClick={()=>changeScan("filter",value)}>{label}</button>)}
+                </div>
+                <div className="scan-rotate-row">
+                  <button type="button" className="btn secondary" disabled={busy} onClick={()=>changeScan("rotate",String((Number(selectedSettings.rotate)+270)%360))}>↶ Rotate left</button>
+                  <button type="button" className="btn secondary" disabled={busy} onClick={()=>changeScan("rotate",String((Number(selectedSettings.rotate)+90)%360))}>↷ Rotate right</button>
+                  <span>{selectedSettings.rotate}°</span>
+                  <label className="check"><input type="checkbox" checked={selectedSettings.shadow} disabled={busy} onChange={e=>changeScan("shadow",e.target.checked)}/> Shadow removal</label>
+                </div>
+                <div className="scan-sliders">
+                  {[
+                    ["straighten","Fine straighten",-15,15,.5,"°"],["crop","Extra edge trim",0,15,.5,"%"],
+                    ["brightness","Brightness",-50,50,1,""],["contrast","Contrast",-50,50,1,""],["sharpness","Sharpness",0,100,1,"%"]
+                  ].map(([key,label,min,max,step,suffix])=><label key={key} className="scan-slider-label">
+                    <span>{label}<output>{selectedSettings[key]}{suffix}</output></span>
+                    <input type="range" min={min} max={max} step={step} value={selectedSettings[key]} disabled={busy} onChange={e=>changeScan(key,Number(e.target.value))}/>
+                  </label>)}
+                </div>
+                <div className="crop-action-bar">
+                  <button type="button" className="btn secondary" disabled={busy} onClick={()=>{setScanSettings(old=>new Map(old).set(selectedScan,{...SCAN_DEFAULTS}));invalidate();}}>Reset enhancements</button>
+                  <button type="button" className="btn secondary" disabled={busy||files.length<2} onClick={applyScanSettings}>Apply enhancements to all</button>
+                  <button type="button" className="btn secondary" disabled={busy} onClick={()=>{setScanCrops(old=>{const next=new Map(old);next.delete(selectedScan);return next;});setOptions(old=>({...old,autoCrop:true}));invalidate();}}>Use automatic crop again</button>
+                </div>
+              </section>
+            </>}
+            <section className="scan-control-card" aria-label="Scan export settings">
+              <div className="crop-heading"><strong>Export settings</strong></div>
+              <div className="row-fields">
+                {field("pageSize", "PDF page size", [["auto","Match scan size"],["a4","A4 portrait"],["landscape","A4 landscape"],["letter","US Letter"]])}
+                {field("margin", "PDF page margin", [["0","None"],["18","Small"],["36","Medium"]])}
+                {field("scanResolution","Maximum scan resolution",[["1600","Compact · 1600 px"],["2400","Standard · 2400 px"],["4096","High · 4096 px"]])}
+                {field("scanFormat","Image encoding",[["png","PNG · lossless"],["jpeg","JPEG · smaller PDF"]])}
+                {options.scanFormat==="jpeg"&&field("scanQuality","JPEG quality",[["0.75","Compact"],["0.86","Balanced"],["0.92","High"]])}
+              </div>
+              {selectedScan&&<button type="button" className="btn secondary" disabled={busy} onClick={downloadScan}>Download selected scan as {options.scanFormat==="jpeg"?"JPG":"PNG"}</button>}
+              <p className="tool-hint">Each page keeps its own crop and enhancements. Review the corrected preview; uncertain detections keep the original photo. Files are processed locally. Scans are image-based; OCR is not included.</p>
+            </section>
           </>
         )}
         {["jpg", "split", "rotate", "organize", "watermark", "extract"].includes(mode) && (

@@ -67,7 +67,7 @@ export async function imagesToPdf(
     onProgress("Converting image " + (i + 1) + " of " + files.length + "…");
     try {
       const image = await decode(file);
-      const embedded = await output.embedPng(image.bytes);
+      const embedded = image.format === "jpeg" ? await output.embedJpg(image.bytes) : await output.embedPng(image.bytes);
       const layout = imagePageLayout(
         embedded.width,
         embedded.height,

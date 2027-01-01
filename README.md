@@ -32,8 +32,8 @@ the Command Prompt terminal in VS Code, or use npm.cmd instead of npm.
   rather than silently substituting another font.
 - Image to PDF (JPG, PNG, WebP, BMP) with reordering, page size and margin.
 - Merge two or more PDFs while retaining the original page content.
-- Smart Scan: camera/photo import, contrast enhancement, grayscale, black and
-  white, rotate, trim and preview.
+- Smart Scan: automatic document detection, four-corner perspective correction,
+  rectangular crops, live corrected preview, per-page enhancements and PDF/image export.
 - DOCX to PDF conversion, PDF to JPG at selectable DPI, and Split PDF.
 - Import the result of PDF-producing tools back into the editor.
 
@@ -139,7 +139,7 @@ high-resolution images on export; unedited pages retain original PDF content.
 Longer replacement text does not automatically reflow surrounding text.
 
 Smart Scan produces image-based PDFs and does not include OCR. Its automatic
-crop is designed for light documents on contrasting backgrounds; review the
+crop uses luminance, color-contrast and outline heuristics; review the
 selected corners or adjust them manually. Mobile camera availability is
 device-dependent.
 DOCX conversion supports common formatting, text, tables and inline pictures,
@@ -244,34 +244,65 @@ by automated tests. Compression and physical mobile devices were not tested
 end-to-end. No GitHub or Netlify changes were made.
 
 
-## Smart Scan — automatic document crop
+## Smart Scan — advanced crop system
 
-1. Open Smart Scan and import one or more images, or use the camera.
-2. Automatically crop unadjusted photos is enabled by default. Choose each
-   image from Image to crop. The bright-paper edge detector attempts to find
-   the document's four corners; if it cannot confidently identify a document,
-   the full image is retained.
-3. Move the four purple handles to adjust the crop (mouse, touch, or keyboard
-   arrows). Use Auto detect to restore the detected corners, or Reset to full
-   image to keep the entire photo. Each image has its own crop, preserved when
-   reordering photos.
-4. Preview selected scan to inspect the perspective-corrected result. For a
-   tightly cropped PDF, select Match image size and Page margin: None.
-5. Select your scan filter or rotate the cropped result and Convert & download.
+Open **Smart Scan** at `/smart-scan`. All previous PDF Studio tools remain
+available from the dashboard.
 
-Original images are not changed. All processing happens locally. The edge
-detector is heuristic, not AI/OCR; dark documents, similar-color backgrounds,
-shadows and occluded edges may need manual adjustment. Large perspective crops
-are resampled to a maximum 4096-pixel long edge and approximately 12 megapixels
-for browser memory. Perspective correction assumes a flat document.
+1. Import one or more photos using the file picker, drag-and-drop, or the device
+   camera. Select a photo using the page list or Previous/Next.
+2. Auto-crop is on by default. Smart Scan evaluates light and dark paper,
+   color contrast and document outlines. Use **Detect all unadjusted pages**
+   to review the batch; existing custom crops are preserved. If the detector
+   cannot reliably find a boundary, the photo is kept intact.
+3. Drag all four corners for perspective correction, drag the edge handles
+   for precise trimming, or drag inside the selection to move it. Switch to
+   Rectangle for straight-sided cropping. A4, Letter, Square and ID-card
+   presets initialize a crop shape (manual adjustment is then free).
+   Grid, 100–300% zoom, drag magnifier, undo and redo support precision.
+   Focus a handle and use arrow keys (Shift for larger movement).
+4. The side-by-side live preview displays the flattened scan, including
+   rotation, filter, shadow normalization and fine adjustments.
+5. Each photo has independent crop and enhancement settings. Rotate left/right,
+   fine-straighten up to 15°, trim extra edges, adjust brightness, contrast
+   and sharpness, or choose a filter: Auto Enhance, Clean Document, Original
+   Color, Grayscale, Black & White or Adaptive B&W. Use Apply enhancements to
+   all to copy only enhancements, not crop boundaries.
+6. Set PDF page size, margin, image resolution (1600/2400/4096 px maximum long
+   edge), and PNG lossless or JPEG encoding. **Download selected scan** exports
+   the image by itself. Convert & download combines the pages in list order
+   as a PDF. Import result opens the PDF editor.
 
-Files changed: src/components/ScanCropEditor.jsx (new), ToolsDialog.jsx,
-src/lib/scan-crop.mjs (new), extra-tools.mjs, routes.mjs,
-src/styles/dashboard.css, tests/scan-crop.test.mjs (new), package.json and README.md.
-The prior twelve tools and Netlify routing remain unchanged.
+Photos remain on the device. Original files are not modified. No API keys,
+additional packages, server or account are required. Detection uses
+deterministic image-processing heuristics rather than OCR or a cloud model;
+low-contrast surfaces, busy backgrounds, curved pages, heavy shadows or
+occluded corners may need manual adjustment. The live preview uses a
+downsampled image, so exact pixel results may differ at full export
+resolution. Export is capped at approximately 12 megapixels and the
+selected long-edge maximum, for memory safety. Fine rotation adds white
+space rather than clipping the scan. There is no searchable OCR layer.
+Mobile camera availability depends on the browser/device.
 
-Verification: all five automated suites and Vite production build passed.
-In the browser, a synthetic angled document image was imported, its edges
-were detected, a corner was moved using the keyboard, the corrected preview
-appeared, and the PDF download succeeded. Physical mobile camera and touch
-hardware have not been tested. No GitHub or Netlify deployment performed.
+### Advanced crop verification
+
+The five existing Node test suites (extended with dark paper, color contrast,
+small card, crop geometry, shadow normalization and rotation/resolution
+bounds) and the Vite production build passed. Separately, a local Canvas
+integration test decoded light and dark synthetic photo files, detected
+their edges, exported cropped PNG/JPEG scans and generated a two-page PDF
+with independent per-page settings and verified page order and size.
+The environment did not provide a working Chromium executable, so live
+pointer/touch interaction and physical camera capture were not tested in
+this update. Netlify and GitHub deployment were not performed.
+
+### Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+For Netlify deploy the project directory using build command
+`npm run build` and publish directory `dist` (already set in
+`netlify.toml`). No environment variables required.

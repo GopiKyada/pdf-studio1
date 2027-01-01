@@ -99,7 +99,7 @@ export default function App() {
             {route !== "home" && <a href="/" onClick={e => openLink(e, "home", openTool)} className="dashboard-back">← All tools</a>}
           </header>
           {route === "home" ? <Dashboard onOpen={openTool} /> : (
-            <main className="studio-tool-page">
+            <main className={"studio-tool-page"+(route==="scan"?" studio-scan-page":"")}>
               <ToolsDialog key={route} mode={route} onClose={() => openTool("home")} onImport={importResult} />
             </main>
           )}

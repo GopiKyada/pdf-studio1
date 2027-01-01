@@ -1,6 +1,6 @@
-import { detectOnBitmap, cropBitmap, fullCorners } from "./scan-crop.mjs";
+import { openScanBitmap, renderScanCanvas, encodeScanCanvas } from "./scan-image.mjs";
 import { pdfjs, vendorURL } from "./pdfjs-engine.mjs";
-import { imagesToPdf, decodeImage } from "./pdf-tools.mjs";
+import { imagesToPdf } from "./pdf-tools.mjs";
 export function parsePages(value, count) {
   const str = value.trim();
   if (!str || str.toLowerCase() === "all")
@@ -123,7 +123,13 @@ export function enhancePixels(data, mode) {
   };
   const low = percentile(0.02),
     high = percentile(0.98);
-  if (high - low < 12 && mode !== "bw") return data;
+  if (high-low<12) {
+    if(mode==="gray"||mode==="bw")for(let i=0;i<data.length;i+=4){
+      const g=Math.round(.299*data[i]+.587*data[i+1]+.114*data[i+2]);
+      data[i]=data[i+1]=data[i+2]=mode==="bw"?(g>=128?255:0):g;
+    }
+    return data;
+  }
   const spread = Math.max(12, high - low),
     clamp = (n) => Math.min(255, Math.max(0, n));
   let threshold = 160;
@@ -162,52 +168,21 @@ export function enhancePixels(data, mode) {
   }
   return data;
 }
-export async function scanImage(
-  file,
-  { filter = "auto", rotate = 0, crop = 0, autoCrop = false, corners = null } = {},
-) {
-  const decoded = await decodeImage(file),
-    bitmap = await createImageBitmap(
-      new Blob([decoded.bytes], { type: "image/png" }),
-    );
-  try {
-    const selected = corners || (autoCrop ? detectOnBitmap(bitmap) : null) || fullCorners();
-    const isFull = selected.every((p,i) => p.every((v,j) => v === fullCorners()[i][j]));
-    const source = isFull ? bitmap : cropBitmap(bitmap, selected);
-    const x = Math.floor((source.width * crop) / 100),
-      y = Math.floor((source.height * crop) / 100),
-      w = source.width - 2 * x,
-      h = source.height - 2 * y;
-    const canvas = document.createElement("canvas");
-    canvas.width = rotate % 180 ? h : w;
-    canvas.height = rotate % 180 ? w : h;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate((rotate * Math.PI) / 180);
-    ctx.drawImage(source, x, y, w, h, -w / 2, -h / 2, w, h);
-    if (source !== bitmap) source.width = source.height = 1;
-    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    enhancePixels(pixels.data, filter);
-    ctx.putImageData(pixels, 0, 0);
-    const blob = await new Promise((resolve, reject) =>
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error("Unable to encode scan."))),
-        "image/png",
-      ),
-    );
-    return { bytes: new Uint8Array(await blob.arrayBuffer()) };
-  } finally {
-    bitmap.close();
+export async function scanImage(file, options = {}) {
+  const bitmap=await openScanBitmap(file);
+  let canvas;
+  try{
+    canvas=renderScanCanvas(bitmap,options,enhancePixels);
+    return await encodeScanCanvas(canvas,options.format,options.quality);
+  }finally{
+    bitmap.close?.();
+    if(canvas)canvas.width=canvas.height=1;
   }
 }
 export function scansToPdf(lib, files, options, scanOptions, progress) {
   return imagesToPdf(
-    lib,
-    files,
-    options,
-    (f) => scanImage(f, { ...scanOptions, corners: scanOptions.cornersForFile?.(f) ?? null }),
+    lib, files, options,
+    f => scanImage(f,{...scanOptions,...scanOptions.settingsForFile?.(f),corners:scanOptions.cornersForFile?.(f)??null}),
     progress,
   );
 }
